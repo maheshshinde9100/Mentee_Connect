@@ -31,6 +31,7 @@ import java.util.stream.Collectors;
  *  5. Mentor.assignedStudents list out-of-sync → rebuilt from Student side
  */
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="app.repair-assignments", havingValue="true")
 public class DatabaseCleanupRunner implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DatabaseCleanupRunner.class);
@@ -254,3 +255,4 @@ public class DatabaseCleanupRunner implements CommandLineRunner {
         log.info("autoAssignOrphanStudents: assigned {}/{} student(s)", assigned, orphanStudents.size());
     }
 }
+
