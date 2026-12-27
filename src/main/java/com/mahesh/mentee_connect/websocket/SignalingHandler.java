@@ -14,10 +14,6 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -39,9 +35,7 @@ public class SignalingHandler extends TextWebSocketHandler {
     @Autowired
     private com.mahesh.mentee_connect.service.ContactDirectory directory;
 
-    @Override
-    public void afterConnectionEstablished(WebSocketSession session) {
-        String token = extractQueryParam(session.getUri(), "token");
+    private void authenticate(WebSocketSession session, String token) {
         if (token == null || token.isBlank()) {
             log.warn("Signal connection rejected: missing token");
             closeQuietly(session);
@@ -68,10 +62,12 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
 
         session.getAttributes().put("userId", userId);
+        session.getAttributes().put("token", token);
         WebSocketSession previous = SESSIONS.put(userId, session);
         if (previous != null && previous.isOpen() && previous != session) {
             closeQuietly(previous);
         }
+        send(session, MAPPER.createObjectNode().put("type", "authenticated"));
         log.info("Signal connected for user {}", userId);
     }
 
@@ -79,10 +75,14 @@ public class SignalingHandler extends TextWebSocketHandler {
     protected void handleTextMessage(WebSocketSession session, TextMessage message) {
         String senderId = (String) session.getAttributes().get("userId");
         if (senderId == null) {
-            closeQuietly(session);
+            authenticate(session, message.getPayload());
             return;
         }
 
+        if (!jwtUtils.validateJwtToken((String)session.getAttributes().get("token"))) {
+            closeQuietly(session);
+            return;
+        }
         JsonNode json;
         try {
             json = MAPPER.readTree(message.getPayload());
@@ -149,23 +149,6 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
     }
 
-    private String extractQueryParam(URI uri, String name) {
-        if (uri == null || uri.getQuery() == null) {
-            return null;
-        }
-        for (String pair : uri.getQuery().split("&")) {
-            String[] parts = pair.split("=", 2);
-            if (parts.length == 2 && parts[0].equals(name)) {
-                try {
-                    return URLDecoder.decode(parts[1], StandardCharsets.UTF_8);
-                } catch (Exception e) {
-                    return parts[1];
-                }
-            }
-        }
-        return null;
-    }
-
     private void closeQuietly(WebSocketSession session) {
         try {
             session.close(CloseStatus.POLICY_VIOLATION);
@@ -173,4 +156,6 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
     }
 }
+
+
 
