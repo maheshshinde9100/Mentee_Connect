@@ -44,6 +44,7 @@ public class VideoCallServiceImpl implements VideoCallService {
         Mentor mentor = mentorRepository.findById(request.getMentorId())
                 .orElseThrow(() -> new ResourceNotFoundException("Mentor", "id", request.getMentorId()));
         List<Student> mentees = findStudents(request.getMenteeIds());
+        validateInvitees(mentor, mentees);
         return persistRecord(mentor, mentees, request.getTitle());
     }
 
@@ -52,7 +53,8 @@ public class VideoCallServiceImpl implements VideoCallService {
         Mentor mentor = mentorRepository.findById(userId).orElse(null);
         if (mentor != null) {
             List<Student> mentees = findStudents(request.getMenteeIds());
-            return persistRecord(mentor, mentees, request.getTitle());
+            validateInvitees(mentor, mentees);
+        return persistRecord(mentor, mentees, request.getTitle());
         }
 
         Student student = studentRepository.findById(userId)
@@ -66,6 +68,9 @@ public class VideoCallServiceImpl implements VideoCallService {
             throw new IllegalArgumentException("No mentor is assigned to this student");
         }
 
+        if (student.getAssignedMentor() == null || !mentorId.equals(student.getAssignedMentor().getId())
+                || !student.isActive() || !student.getAssignedMentor().isActive())
+            throw new UnauthorizedException("Choose your assigned mentor");
         final String resolvedMentorId = mentorId;
         Mentor assignedMentor = mentorRepository.findById(resolvedMentorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Mentor", "id", resolvedMentorId));
@@ -125,6 +130,13 @@ public class VideoCallServiceImpl implements VideoCallService {
         return videoCallRecordRepository.findByMentorIdOrderByStartTimeDesc(mentorId).stream()
                 .map(this::toMentorDto)
                 .collect(Collectors.toList());
+    }
+
+    private void validateInvitees(Mentor mentor, List<Student> students) {
+        if (!mentor.isActive() || students.isEmpty() || students.size() > 20 ||
+                students.stream().anyMatch(s -> !s.isActive() || s.getAssignedMentor() == null ||
+                        !mentor.getId().equals(s.getAssignedMentor().getId())))
+            throw new UnauthorizedException("Choose up to 20 assigned students");
     }
 
     private List<Student> findStudents(List<String> studentIds) {
@@ -213,3 +225,4 @@ public class VideoCallServiceImpl implements VideoCallService {
                 .build();
     }
 }
+
