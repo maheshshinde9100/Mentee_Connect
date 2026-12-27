@@ -19,6 +19,7 @@ public class User {
     private String username;
     @Indexed(unique = true)
     private String email;
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
     private String password;
     private String firstName;
     private String lastName;

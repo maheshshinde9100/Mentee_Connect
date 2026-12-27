@@ -137,7 +137,7 @@ public class UserDetailsImpl implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return true;
+        return user != null && user.isActive();
     }
 
     @Override
@@ -155,3 +155,4 @@ public class UserDetailsImpl implements UserDetails {
         return Objects.hash(id);
     }
 }
+
