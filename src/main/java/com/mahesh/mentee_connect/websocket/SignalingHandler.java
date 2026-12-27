@@ -131,6 +131,10 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
     }
 
+    public void notifyMessage(String sender, String recipient) {
+        sendTo(recipient, MAPPER.createObjectNode().put("type","message-created").put("from",sender));
+    }
+
     private void sendTo(String userId, JsonNode message) {
         WebSocketSession target = SESSIONS.get(userId);
         if (target == null) {
@@ -178,3 +182,4 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
     }
 }
+

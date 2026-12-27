@@ -15,7 +15,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 @RestController
 @RequestMapping("/messages")
-public record MessagesController(ContactDirectory directory, MongoTemplate db) {
+public record MessagesController(ContactDirectory directory, MongoTemplate db,
+        com.mahesh.mentee_connect.websocket.SignalingHandler signals) {
     public record Body(String text) {}
 
     @GetMapping
@@ -64,6 +65,7 @@ public record MessagesController(ContactDirectory directory, MongoTemplate db) {
             return ResponseEntity.badRequest().build();
         var saved = db.insert(new DirectMessage(null, DirectMessage.threadOf(id, peer),
                 id, peer, body.text().strip(), Instant.now(), false));
+        signals.notifyMessage(id, peer);
         return ResponseEntity.status(201).body(saved);
     }
 }
