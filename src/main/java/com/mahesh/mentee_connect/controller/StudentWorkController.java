@@ -41,4 +41,19 @@ public class StudentWorkController {
                 r.getStudentStatus(id))).toList();
         return new Work(tasks.findByStudentId(id), notices, sessions);
     }
+    public record Progress(MenteeTask.TaskStatus status) {}
+
+    @PatchMapping("/tasks/{id}")
+    public ResponseEntity<Void> progress(@AuthenticationPrincipal UserDetailsImpl me,
+            @PathVariable String id, @RequestBody Progress body) {
+        var next = body.status();
+        if (next != MenteeTask.TaskStatus.IN_PROGRESS && next != MenteeTask.TaskStatus.COMPLETED)
+            return ResponseEntity.badRequest().build();
+        var filter = where("_id").is(id).and("studentId").is(me.getId())
+                .and("status").ne(MenteeTask.TaskStatus.COMPLETED);
+        var change = Update.update("status", next).set("updatedAt", LocalDateTime.now());
+        var result = db.updateFirst(Query.query(filter), change, MenteeTask.class);
+        if (result.getMatchedCount() == 0) return ResponseEntity.notFound().build();
+        return ResponseEntity.noContent().build();
+    }
 }
