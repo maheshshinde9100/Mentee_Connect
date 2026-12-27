@@ -65,4 +65,3 @@ public class StudentWorkController {
         return ResponseEntity.noContent().build();
     }
 }
-

@@ -69,4 +69,3 @@ public record MessagesController(ContactDirectory directory, MongoTemplate db,
         return ResponseEntity.status(201).body(saved);
     }
 }
-

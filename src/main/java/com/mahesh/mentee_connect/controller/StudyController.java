@@ -168,6 +168,3 @@ public class StudyController {
         return new Result(String.join("\n", ranked), List.of());
     }
 }
-
-
-

@@ -97,6 +97,7 @@ public class VideoCallServiceImpl implements VideoCallService {
 
         boolean isMentor = userId.equals(record.getMentorId());
         boolean isMentee = record.getMenteeIds() != null && record.getMenteeIds().contains(userId);
+        if (isMentee && record.getMenteeIds().size() > 1) return record;
         if (!isMentor && !isMentee) {
             throw new UnauthorizedException("You are not a participant in this call");
         }
@@ -225,4 +226,3 @@ public class VideoCallServiceImpl implements VideoCallService {
                 .build();
     }
 }
-

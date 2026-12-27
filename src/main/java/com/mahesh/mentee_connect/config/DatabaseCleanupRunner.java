@@ -255,4 +255,3 @@ public class DatabaseCleanupRunner implements CommandLineRunner {
         log.info("autoAssignOrphanStudents: assigned {}/{} student(s)", assigned, orphanStudents.size());
     }
 }
-
