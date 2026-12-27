@@ -31,6 +31,9 @@ public class MenteeTaskController {
     @Autowired
     private SecurityService securityService;
 
+    @Autowired
+    private com.mahesh.mentee_connect.service.ContactDirectory directory;
+
     @PostMapping("/{mentorId}/tasks")
     @PreAuthorize("hasRole('MENTOR')")
     @Operation(summary = "Create task", description = "Create a new task for a mentee")
@@ -44,7 +47,13 @@ public class MenteeTaskController {
         if (!securityService.isCurrentUser(mentorId)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
+        if (task.getStudentId() == null || task.getTitle() == null || task.getTitle().isBlank())
+            return ResponseEntity.badRequest().build();
+        if (!directory.canCall(mentorId, task.getStudentId()))
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        task.setId(null);
         task.setMentorId(mentorId);
+        task.setStatus(MenteeTask.TaskStatus.ASSIGNED);
         return ResponseEntity.status(HttpStatus.CREATED).body(menteeTaskService.createTask(task));
     }
 

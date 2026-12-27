@@ -40,7 +40,7 @@ public class MenteeTask {
     public MenteeTask() {
         this.createdAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
-        this.status = TaskStatus.ASSIGNED;
+
     }
     
     // Getters and Setters

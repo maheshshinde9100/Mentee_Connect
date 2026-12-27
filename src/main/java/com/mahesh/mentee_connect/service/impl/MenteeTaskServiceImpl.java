@@ -36,11 +36,11 @@ public class MenteeTaskServiceImpl implements MenteeTaskService {
         MenteeTask task = getTaskById(taskId);
         
         // Update fields
-        task.setTitle(taskDetails.getTitle());
-        task.setDescription(taskDetails.getDescription());
-        task.setDueDate(taskDetails.getDueDate());
-        task.setStatus(taskDetails.getStatus());
-        task.setFeedback(taskDetails.getFeedback());
+        if (taskDetails.getTitle() != null) task.setTitle(taskDetails.getTitle());
+        if (taskDetails.getDescription() != null) task.setDescription(taskDetails.getDescription());
+        if (taskDetails.getDueDate() != null) task.setDueDate(taskDetails.getDueDate());
+        if (taskDetails.getStatus() != null) task.setStatus(taskDetails.getStatus());
+        if (taskDetails.getFeedback() != null) task.setFeedback(taskDetails.getFeedback());
         task.setUpdatedAt(LocalDateTime.now());
         
         return menteeTaskRepository.save(task);

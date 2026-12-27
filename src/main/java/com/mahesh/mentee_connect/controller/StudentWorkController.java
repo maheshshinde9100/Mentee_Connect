@@ -34,7 +34,15 @@ public class StudentWorkController {
     @GetMapping
     public Work work(@AuthenticationPrincipal UserDetailsImpl user) {
         String id = user.getId();
-        var notices = updates.findByStudentId(id).stream().map(u -> new Notice(u.getId(), u.getTitle(),
+        var student = db.findById(id, Student.class);
+        var mentor = student == null ? null : student.getAssignedMentor();
+        var visible = new java.util.ArrayList<>(updates.findByStudentId(id));
+        if (mentor != null) {
+            updates.findByMentorId(mentor.getId()).stream()
+                    .filter(u -> u.getStudentIds() != null && u.getStudentIds().isEmpty())
+                    .forEach(visible::add);
+        }
+        var notices = visible.stream().map(u -> new Notice(u.getId(), u.getTitle(),
                 u.getContent(), u.getAttachmentUrls(), u.getCreatedAt())).toList();
         var records = db.find(Query.query(where("studentAttendance." + id).exists(true)), MenteeAttendance.class);
         var sessions = records.stream().map(r -> new Session(r.getId(), r.getDate(), r.getSessionTopic(),
@@ -57,3 +65,4 @@ public class StudentWorkController {
         return ResponseEntity.noContent().build();
     }
 }
+
