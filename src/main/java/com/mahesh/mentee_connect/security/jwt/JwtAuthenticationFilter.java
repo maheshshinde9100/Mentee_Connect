@@ -45,7 +45,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 logger.debug("JWT token found for request: {}", requestURI);
                 if (jwtUtils.validateJwtToken(jwt)) {
                     UserDetails userDetails = loadUserFromJwtClaims(jwt);
-                    if (userDetails != null) {
+                    if (userDetails != null && userDetails.isEnabled()) {
                         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                                 userDetails, null, userDetails.getAuthorities());
                         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

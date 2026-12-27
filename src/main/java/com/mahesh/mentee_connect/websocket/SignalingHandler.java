@@ -14,10 +14,6 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,10 +32,10 @@ public class SignalingHandler extends TextWebSocketHandler {
 
     @Autowired
     private JwtUtils jwtUtils;
+    @Autowired
+    private com.mahesh.mentee_connect.service.ContactDirectory directory;
 
-    @Override
-    public void afterConnectionEstablished(WebSocketSession session) {
-        String token = extractQueryParam(session.getUri(), "token");
+    private void authenticate(WebSocketSession session, String token) {
         if (token == null || token.isBlank()) {
             log.warn("Signal connection rejected: missing token");
             closeQuietly(session);
@@ -66,10 +62,12 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
 
         session.getAttributes().put("userId", userId);
+        session.getAttributes().put("token", token);
         WebSocketSession previous = SESSIONS.put(userId, session);
         if (previous != null && previous.isOpen() && previous != session) {
             closeQuietly(previous);
         }
+        send(session, MAPPER.createObjectNode().put("type", "authenticated"));
         log.info("Signal connected for user {}", userId);
     }
 
@@ -77,10 +75,14 @@ public class SignalingHandler extends TextWebSocketHandler {
     protected void handleTextMessage(WebSocketSession session, TextMessage message) {
         String senderId = (String) session.getAttributes().get("userId");
         if (senderId == null) {
-            closeQuietly(session);
+            authenticate(session, message.getPayload());
             return;
         }
 
+        if (!jwtUtils.validateJwtToken((String)session.getAttributes().get("token"))) {
+            closeQuietly(session);
+            return;
+        }
         JsonNode json;
         try {
             json = MAPPER.readTree(message.getPayload());
@@ -93,33 +95,22 @@ public class SignalingHandler extends TextWebSocketHandler {
         // Never trust a client-supplied "from" — always stamp the authenticated sender.
         outgoing.put("from", senderId);
 
-        if (json.hasNonNull("to")) {
-            sendTo(json.get("to").asText(), outgoing);
-            return;
-        }
 
-        if (json.has("targets") && json.get("targets").isArray()) {
-            List<String> targets = MAPPER.convertValue(
-                    json.get("targets"),
-                    MAPPER.getTypeFactory().constructCollectionType(List.class, String.class));
-            for (String target : targets) {
-                if (target != null && !target.isBlank()) {
-                    sendTo(target, outgoing);
-                }
-            }
-            return;
+        String type = json.path("type").asText();
+        if (!List.of("call-invite","ready","busy","reject-call","end-call","offer","answer","candidate").contains(type)
+                || json.path("roomId").asText().isBlank()) return;
+        java.util.Set<String> targets = new java.util.LinkedHashSet<>();
+        if (json.hasNonNull("to")) targets.add(json.get("to").asText());
+        else if (json.path("targets").isArray() && json.path("targets").size() <= 20)
+            json.path("targets").forEach(node -> targets.add(node.asText()));
+        outgoing.remove("targets");
+        for (String target : targets) {
+            if (target.isBlank() || !directory.canCall(senderId, target)) continue;
+            var socket = SESSIONS.get(target);
+            if (socket != null && socket.isOpen()) send(socket, outgoing);
+            else if ("call-invite".equals(type)) send(session, MAPPER.createObjectNode()
+                    .put("type","offline").put("from",target).put("roomId",json.path("roomId").asText()));
         }
-
-        if (json.path("broadcast").asBoolean(false)) {
-            SESSIONS.forEach((id, ws) -> {
-                if (!id.equals(senderId)) {
-                    send(ws, outgoing);
-                }
-            });
-            return;
-        }
-
-        log.debug("Ignoring unroutable signal '{}' from {}", json.path("type").asText("?"), senderId);
     }
 
     @Override
@@ -129,6 +120,10 @@ public class SignalingHandler extends TextWebSocketHandler {
             SESSIONS.remove(userId, session);
             log.info("Signal disconnected for user {}", userId);
         }
+    }
+
+    public void notifyMessage(String sender, String recipient) {
+        sendTo(recipient, MAPPER.createObjectNode().put("type","message-created").put("from",sender));
     }
 
     private void sendTo(String userId, JsonNode message) {
@@ -152,23 +147,6 @@ public class SignalingHandler extends TextWebSocketHandler {
         } catch (IOException e) {
             log.debug("Failed to deliver signal to {}: {}", session.getId(), e.getMessage());
         }
-    }
-
-    private String extractQueryParam(URI uri, String name) {
-        if (uri == null || uri.getQuery() == null) {
-            return null;
-        }
-        for (String pair : uri.getQuery().split("&")) {
-            String[] parts = pair.split("=", 2);
-            if (parts.length == 2 && parts[0].equals(name)) {
-                try {
-                    return URLDecoder.decode(parts[1], StandardCharsets.UTF_8);
-                } catch (Exception e) {
-                    return parts[1];
-                }
-            }
-        }
-        return null;
     }
 
     private void closeQuietly(WebSocketSession session) {
