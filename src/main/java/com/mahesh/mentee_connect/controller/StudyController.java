@@ -57,6 +57,14 @@ public class StudyController {
         return input.text().strip();
     }
 
+    @ExceptionHandler({org.springframework.ai.retry.NonTransientAiException.class,
+                       org.springframework.ai.retry.TransientAiException.class,
+                       org.springframework.web.client.RestClientException.class})
+    public org.springframework.http.ResponseEntity<Void> provider(Exception error) {
+        boolean limited = String.valueOf(error.getMessage()).contains("429");
+        return org.springframework.http.ResponseEntity.status(limited ? 429 : 502).build();
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     public org.springframework.http.ResponseEntity<Void> status(ResponseStatusException error) {
         return org.springframework.http.ResponseEntity.status(error.getStatusCode()).build();
@@ -96,9 +104,20 @@ public class StudyController {
             if (!part.isBlank()) parts.add(part);
             if (start + 1150 >= body.length()) break;
         }
-        var note = new Note(null, user.getId(), input.title().strip(), parts, vectors.embed(parts));
+        var note = new Note(null, user.getId(), input.title().strip(), parts, embedBatch(parts));
         db.save(note);
         return new Result("Published to your assigned students.", List.of(note.title()));
+    }
+
+    private List<float[]> embedBatch(List<String> texts) {
+        List<float[]> results = new ArrayList<>();
+        for (int i = 0; i < texts.size(); i += 24) {
+            var batch = texts.subList(i, Math.min(i + 24, texts.size()));
+            var output = vectors.embed(batch);
+            if (output.size() != batch.size()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
+            results.addAll(output);
+        }
+        return results;
     }
 
     static double cosine(float[] a, float[] b) {
@@ -142,7 +161,7 @@ public class StudyController {
                 && !m.getSpecialization().isBlank() && m.getAssignedStudents().size() < m.getMaxStudents()).toList();
         if (available.isEmpty()) return new Result("No available mentors with listed skills.", List.of());
         var q = vectors.embed(goals);
-        var skills = vectors.embed(available.stream().map(m -> m.getSpecialization()+" "+m.getDepartment()).toList());
+        var skills = embedBatch(available.stream().map(m -> m.getSpecialization()+" "+m.getDepartment()).toList());
         var ranked = IntStream.range(0, available.size()).boxed()
                 .sorted(Comparator.comparingDouble((Integer i) -> cosine(q, skills.get(i))).reversed())
                 .limit(5).map(available::get).map(m -> m.getFirstName()+" "+m.getLastName()+" — "+m.getSpecialization()).toList();
