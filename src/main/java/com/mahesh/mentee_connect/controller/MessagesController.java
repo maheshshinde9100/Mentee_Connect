@@ -23,6 +23,27 @@ public record MessagesController(ContactDirectory directory, MongoTemplate db) {
         return directory.contacts(me.getId());
     }
 
+    public record Unread(@org.springframework.data.annotation.Id String sender, long total) {}
+
+    @GetMapping("/unread")
+    public List<Unread> unread(@AuthenticationPrincipal UserDetailsImpl me) {
+        var filter = where("recipient").is(me.getId()).and("read").is(false);
+        var pipeline = org.springframework.data.mongodb.core.aggregation.Aggregation.newAggregation(
+                org.springframework.data.mongodb.core.aggregation.Aggregation.match(filter),
+                org.springframework.data.mongodb.core.aggregation.Aggregation.group("sender").count().as("total"));
+        return db.aggregate(pipeline, DirectMessage.class, Unread.class).getMappedResults();
+    }
+
+    @PostMapping("/{peer}/read")
+    public ResponseEntity<Void> read(@AuthenticationPrincipal UserDetailsImpl me,
+            @PathVariable String peer, @RequestParam String through) {
+        if (!directory.canMessage(me.getId(), peer)) return ResponseEntity.status(403).build();
+        var filter = where("recipient").is(me.getId()).and("sender").is(peer)
+                .and("read").is(false).and("_id").lte(through);
+        db.updateMulti(Query.query(filter), Update.update("read", true), DirectMessage.class);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/{peer}")
     public ResponseEntity<List<DirectMessage>> history(@AuthenticationPrincipal UserDetailsImpl me,
             @PathVariable String peer, @RequestParam(required=false) String before) {
@@ -46,3 +67,4 @@ public record MessagesController(ContactDirectory directory, MongoTemplate db) {
         return ResponseEntity.status(201).body(saved);
     }
 }
+
