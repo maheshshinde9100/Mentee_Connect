@@ -42,7 +42,7 @@ public class StudyController {
     }
 
     @Document("study_notes")
-    record Note(String id, String owner, String title, List<String> passages, List<float[]> embeddings) {}
+    record Note(String id, @org.springframework.data.mongodb.core.index.Indexed String owner, String title, List<String> passages, List<float[]> embeddings) {}
     public record Input(String title, String text) {}
     public record Result(String text, List<String> sources) {}
     record Hit(String source, String passage, double score) {}
@@ -60,6 +60,29 @@ public class StudyController {
     @ExceptionHandler(ResponseStatusException.class)
     public org.springframework.http.ResponseEntity<Void> status(ResponseStatusException error) {
         return org.springframework.http.ResponseEntity.status(error.getStatusCode()).build();
+    }
+
+    record Listing(String id, String title, int sections) {}
+
+    private String owner(UserDetailsImpl user) {
+        if (user == null || user.getAuthorities().stream().noneMatch(a -> "ROLE_MENTOR".equals(a.getAuthority())))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return user.getId();
+    }
+
+    @GetMapping("/library")
+    public List<Listing> library(@AuthenticationPrincipal UserDetailsImpl user) {
+        Query query = Query.query(where("owner").is(owner(user)));
+        query.fields().exclude("embeddings");
+        return db.find(query, Note.class).stream()
+                .map(n -> new Listing(n.id(), n.title(), n.passages().size())).toList();
+    }
+
+    @DeleteMapping("/library/{id}")
+    public void remove(@AuthenticationPrincipal UserDetailsImpl user, @PathVariable String id) {
+        var query = Query.query(where("owner").is(owner(user)).and("_id").is(id));
+        if (db.remove(query, Note.class).getDeletedCount() == 0)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
     @PostMapping("/publish")
@@ -126,5 +149,6 @@ public class StudyController {
         return new Result(String.join("\n", ranked), List.of());
     }
 }
+
 
 
