@@ -36,6 +36,8 @@ public class SignalingHandler extends TextWebSocketHandler {
 
     @Autowired
     private JwtUtils jwtUtils;
+    @Autowired
+    private com.mahesh.mentee_connect.service.ContactDirectory directory;
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
@@ -93,33 +95,22 @@ public class SignalingHandler extends TextWebSocketHandler {
         // Never trust a client-supplied "from" — always stamp the authenticated sender.
         outgoing.put("from", senderId);
 
-        if (json.hasNonNull("to")) {
-            sendTo(json.get("to").asText(), outgoing);
-            return;
-        }
 
-        if (json.has("targets") && json.get("targets").isArray()) {
-            List<String> targets = MAPPER.convertValue(
-                    json.get("targets"),
-                    MAPPER.getTypeFactory().constructCollectionType(List.class, String.class));
-            for (String target : targets) {
-                if (target != null && !target.isBlank()) {
-                    sendTo(target, outgoing);
-                }
-            }
-            return;
+        String type = json.path("type").asText();
+        if (!List.of("call-invite","ready","busy","reject-call","end-call","offer","answer","candidate").contains(type)
+                || json.path("roomId").asText().isBlank()) return;
+        java.util.Set<String> targets = new java.util.LinkedHashSet<>();
+        if (json.hasNonNull("to")) targets.add(json.get("to").asText());
+        else if (json.path("targets").isArray() && json.path("targets").size() <= 20)
+            json.path("targets").forEach(node -> targets.add(node.asText()));
+        outgoing.remove("targets");
+        for (String target : targets) {
+            if (target.isBlank() || !directory.canCall(senderId, target)) continue;
+            var socket = SESSIONS.get(target);
+            if (socket != null && socket.isOpen()) send(socket, outgoing);
+            else if ("call-invite".equals(type)) send(session, MAPPER.createObjectNode()
+                    .put("type","offline").put("from",target).put("roomId",json.path("roomId").asText()));
         }
-
-        if (json.path("broadcast").asBoolean(false)) {
-            SESSIONS.forEach((id, ws) -> {
-                if (!id.equals(senderId)) {
-                    send(ws, outgoing);
-                }
-            });
-            return;
-        }
-
-        log.debug("Ignoring unroutable signal '{}' from {}", json.path("type").asText("?"), senderId);
     }
 
     @Override
